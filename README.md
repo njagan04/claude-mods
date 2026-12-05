@@ -28,5 +28,5 @@ Update later with `/plugin marketplace update claude-mods`.
 
 ## Adding a mod
 
-Put it in its own folder at the repo root (next to `chat-sidebar/`), add an entry to
+Put it in its own folder at the repo root (next to `chat-sidebar/`); this repo lives at `C:zenith.claude`, add an entry to
 `.claude-plugin/marketplace.json`, then commit and push.
