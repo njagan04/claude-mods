@@ -25,3 +25,8 @@ It also shows a notification when your 5-hour usage passes 75%.
 ```
 
 Update later with `/plugin marketplace update claude-mods`.
+
+## Adding a mod
+
+Put it in its own folder at the repo root (next to `chat-sidebar/`), add an entry to
+`.claude-plugin/marketplace.json`, then commit and push.
