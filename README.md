@@ -26,6 +26,22 @@ It also shows a notification when your 5-hour usage passes 75%.
 
 Update later with `/plugin marketplace update claude-mods`.
 
+## usage-line
+
+A row under the prompt, below the hint line:
+
+```
+Opus 5.5    │    Ctx 18%    │    5h 14%  ↻ 2h 3m    │    7d 57%  ↻ 4d 9h    │    [||||......] 40% ~3m
+```
+
+Context and usage turn green under 50%, yellow from 50%, red above 80%; the reset
+countdowns tick every few seconds; a window that already reset is hidden. The last part
+is the session's task list progress. No bash, jq or settings needed.
+
+```
+/plugin install usage-line@claude-mods
+```
+
 ## Adding a mod
 
 Put it in its own folder at the repo root (next to `chat-sidebar/`); this repo lives at `C:zenith.claude`, add an entry to
