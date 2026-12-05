@@ -1,0 +1,11 @@
+{
+  "name": "claude-mods",
+  "owner": { "name": "njagan04" },
+  "plugins": [
+    {
+      "name": "chat-sidebar",
+      "source": "./plugins/chat-sidebar",
+      "description": "/sidebar opens a lazygit-style pane of this project's chats: Enter opens, r renames, d deletes, n starts a new chat"
+    }
+  ]
+}

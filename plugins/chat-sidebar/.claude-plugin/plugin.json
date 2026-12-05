@@ -1,0 +1,7 @@
+{
+  "name": "chat-sidebar",
+  "version": "0.2.0",
+  "description": "/sidebar opens a lazygit-style pane of this project's chats: Enter opens, r renames, d deletes, n starts a new chat",
+  "author": { "name": "njagan04" },
+  "types": "./types/index.d.ts"
+}
