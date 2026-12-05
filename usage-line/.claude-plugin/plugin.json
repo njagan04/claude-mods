@@ -1,6 +1,6 @@
 {
   "name": "usage-line",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A line under the prompt: model, context used, and 5-hour and weekly usage with reset countdowns",
   "types": "./types/index.d.ts",
   "author": { "name": "njagan04" }

@@ -123,7 +123,8 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column">
         {hint}
-        <Box flexDirection="row">
+        {/* One blank row between the hint and the usage: a terminal's smallest gap. */}
+        <Box flexDirection="row" marginTop={1}>
           {segs.map((s, i) => (
             <Text key={String(i)} color={(s.color ?? PLAIN) as `#${string}`}>{s.text}</Text>
           ))}
