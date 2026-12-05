@@ -8,7 +8,9 @@ const MAX = 30
 const RENAME_KEY = 'rename-input'
 // rows: ask for a tall pane above the prompt (the engine caps it at what the layout
 // spares; default is a third), so the box reaches down to the typing area.
-const OPEN = { id: PANE, title: 'Chats', focus: true, closeOnEscape: true, rows: 30 } as const
+// backgroundColor transparent: no pane fill, so the terminal's own background (a colour,
+// acrylic or image) shows through instead of a black block.
+const OPEN = { id: PANE, title: 'Chats', focus: true, closeOnEscape: true, rows: 30, backgroundColor: 'transparent' } as const
 
 const chats = atom({ plugin: 'chat-sidebar', key: 'chats' } as const, [] as Chat[], {
   shape: 'chats-2',
