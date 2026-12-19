@@ -94,15 +94,25 @@ const progress = (): Seg[] => {
   return [{ text: `[${'.'.repeat(p)}>${'.'.repeat(9 - p)}]`, color: GREEN }]
 }
 
+// "2 agents running": subagents and teammates still at work; dim "0 agents running" when none are.
+let agents = 0
+const agentsSeg = (): Seg[] => [
+  { text: `${agents} agent${agents === 1 ? '' : 's'} running`, color: agents ? CYAN : DIM },
+]
+
 const refresh = async ($: EngineInterface, readTasks = true) => {
   const now = await $.clock.now()
-  if (readTasks) taskSegs = await tasks($)
+  if (readTasks) {
+    taskSegs = await tasks($)
+    agents = (await $.agent.list().catch(() => [])).filter(a => a.status === 'running' || a.status === 'pending').length
+  }
   const groups: Seg[][] = [
     [{ text: modelName(await $.session.model().catch(() => '')) }],
     context?.percent != null ? [{ text: `Ctx ${Math.trunc(context.percent)}%`, color: heat(context.percent) }] : [],
     win('5h', 'five_hour', now),
     win('7d', 'seven_day', now),
     progress(),
+    agentsSeg(),
   ].filter(g => g.length && g.some(s => s.text))
   const next = groups.flatMap((g, i) => (i ? [SEP, ...g] : g))
   // Redraw only when something changed.
