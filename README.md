@@ -28,15 +28,16 @@ Update later with `/plugin marketplace update claude-mods`.
 
 ## usage-line
 
-A row under the prompt, below the hint line:
+A row in place of the hint line under the prompt, after the permission mode label:
 
 ```
-Opus 5.5    │    Ctx 18%    │    5h 14%  ↻ 2h 3m    │    7d 57%  ↻ 4d 9h    │    [||||......] 40% ~3m
+⏵⏵ auto mode on    │    Opus 5.5    │    Ctx 18%    │    5h 14%  ↻ 2h 3m    │    7d 57%  ↻ 4d 9h    │    [||||......] 40% ~3m    │    2 agents running
 ```
 
 Context and usage turn green under 50%, yellow from 50%, red above 80%; the reset
 countdowns tick every few seconds; a window that already reset is hidden. The last part
-is the session's task list progress. No bash, jq or settings needed.
+is the session's task list progress (a sweeping `[...>......]` while Claude works with no
+task list), then how many subagents are running. No bash, jq or settings needed.
 
 ```
 /plugin install usage-line@claude-mods
