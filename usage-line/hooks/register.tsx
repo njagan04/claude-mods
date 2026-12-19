@@ -12,11 +12,16 @@ const SEP: Seg = { text: `${N.repeat(4)}│${N.repeat(4)}` }
 // The Dimidium terminal scheme's ANSI colours, as the original bash status line showed them.
 const PLAIN = '#999999', GREEN = '#60B442', YELLOW = '#DB9C11', RED = '#CF494C', CYAN = '#1DB6BB', DIM = '#4C4C4C'
 const TICK = 2000
+const FRAME = 400 // the working arrow's step
 
 const line = atom({ plugin: 'usage-line', key: 'line' } as const, [] as Seg[], { shape: 'line-1' })
 
 let context: SessionContextUsage | undefined
 let limits: SessionRateLimit[] = []
+// The main loop's current turn: set while it runs, for the sweeping arrow.
+let turnStart: number | undefined
+let frame = 0
+let taskSegs: Seg[] | undefined // cached by the slow tick; undefined = no task list
 
 // "claude-opus-5-5[1m]" -> "Opus 5.5"; anything else as given.
 const modelName = (id: string) => {
@@ -55,7 +60,7 @@ const secs = (s: string) =>
 
 // The task list's progress bar, from ~/.claude/tasks/<list>/*.json; estimates are read
 // from "(~2m)" in task subjects.
-const tasks = async ($: EngineInterface): Promise<Seg[]> => {
+const tasks = async ($: EngineInterface): Promise<Seg[] | undefined> => {
   const home = (await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')) ?? ''
   const list = (await $.env.get('CLAUDE_CODE_TASK_LIST_ID')) ?? (await $.session.id())
   const dir = `${home}/.claude/tasks/${list}`
@@ -70,7 +75,7 @@ const tasks = async ($: EngineInterface): Promise<Seg[]> => {
       else est += secs(/[(]~([^)]*)[)]/.exec(t.subject ?? '')?.[1] ?? '')
     } catch { /* a file mid-write: skip it this tick */ }
   }
-  if (!total) return [{ text: '[..........] no tasks', color: DIM }]
+  if (!total) return undefined
   const f = Math.floor((done * 10) / total)
   const segs: Seg[] = [
     { text: `[${'|'.repeat(f)}${'.'.repeat(10 - f)}]`, color: GREEN },
@@ -81,14 +86,23 @@ const tasks = async ($: EngineInterface): Promise<Seg[]> => {
   return segs
 }
 
-const refresh = async ($: EngineInterface) => {
+// Without a task list: "[...>......]" sweeping while a turn runs, dim and empty when idle.
+const progress = (): Seg[] => {
+  if (taskSegs) return taskSegs
+  if (turnStart === undefined) return [{ text: '[..........] no tasks', color: DIM }]
+  const p = frame % 10
+  return [{ text: `[${'.'.repeat(p)}>${'.'.repeat(9 - p)}]`, color: GREEN }]
+}
+
+const refresh = async ($: EngineInterface, readTasks = true) => {
   const now = await $.clock.now()
+  if (readTasks) taskSegs = await tasks($)
   const groups: Seg[][] = [
     [{ text: modelName(await $.session.model().catch(() => '')) }],
     context?.percent != null ? [{ text: `Ctx ${Math.trunc(context.percent)}%`, color: heat(context.percent) }] : [],
     win('5h', 'five_hour', now),
     win('7d', 'seven_day', now),
-    await tasks($),
+    progress(),
   ].filter(g => g.length && g.some(s => s.text))
   const next = groups.flatMap((g, i) => (i ? [SEP, ...g] : g))
   // Redraw only when something changed.
@@ -104,7 +118,22 @@ export const register: Register = on => {
     await refresh($)
     // Countdowns and the task bar move between measurements.
     $.clock.every(TICK, () => void refresh($).catch(() => undefined))
+    $.clock.every(FRAME, () => {
+      if (turnStart === undefined) return
+      frame++
+      void refresh($, false).catch(() => undefined)
+    })
     return result
+  })
+
+  // The main loop's turns (a subagent's carry agentId): run the arrow while one is going.
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId === undefined) { turnStart = await $.clock.now(); frame = 0; void refresh($, false) }
+    return next(e)
+  })
+  on('turn.complete', async ($, e, next) => {
+    if (e.agentId === undefined) { turnStart = undefined; void refresh($, false) }
+    return next(e)
   })
 
   on('session.measure', async ($, e, next) => {
