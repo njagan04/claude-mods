@@ -1,10 +1,10 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, SessionContextUsage, SessionRateLimit } from 'claude-code'
+import type { EngineInterface, Register, RenderElement, SessionContextUsage, SessionRateLimit } from 'claude-code'
 
 import type { Seg } from '../types'
 
 // The status line, drawn by a mod: model │ Ctx % │ 5h % ↻ reset │ 7d % ↻ reset │ [tasks] %.
-// It sits on its own row right below the hint line ("auto mode on ..."). Figures come from the engine's own measurements: nothing to install.
+// It takes over the hint line's row, after the engine's permission mode label. Figures come from the engine's own measurements: nothing to install.
 
 // Non-breaking spaces: the renderer collapses runs of normal spaces.
 const N = ' '
@@ -109,6 +109,23 @@ const refresh = async ($: EngineInterface, readTasks = true) => {
   if (JSON.stringify(next) !== JSON.stringify(await read($, line))) await update($, line, () => next)
 }
 
+// Whether the hint line shows a permission mode label (it's absent in default mode).
+let mode = false
+
+async function row($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0]): Promise<RenderElement | undefined> {
+  const { Box, Text } = $.ui.resolve(e)
+  const segs = await read($, line)
+  if (!segs.length) return undefined
+  return (
+    <Box flexDirection="row">
+      {mode ? <Text color={PLAIN as `#${string}`}>{SEP.text}</Text> : null}
+      {segs.map((s, i) => (
+        <Text key={String(i)} color={(s.color ?? PLAIN) as `#${string}`}>{s.text}</Text>
+      ))}
+    </Box>
+  )
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
@@ -143,21 +160,11 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // The usage row above the engine's own hint line, which stays as it is.
+  // sb replaces the hint line's text. The engine still draws its permission mode label
+  // ("⏵⏵ auto mode on") at the row's start, which no mod can move, so sb follows it after a
+  // separator. Dialogs hide the row, and sb with it.
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
-    const { Box, Text } = $.ui.resolve(e)
-    const segs = await read($, line)
-    const hint = await next(e)
-    if (!segs.length) return hint
-    return (
-      <Box flexDirection="column">
-        {hint}
-        <Box flexDirection="row">
-          {segs.map((s, i) => (
-            <Text key={String(i)} color={(s.color ?? PLAIN) as `#${string}`}>{s.text}</Text>
-          ))}
-        </Box>
-      </Box>
-    )
+    mode = /\b(mode|edits|permissions) on\b/i.test(e.props.hint)
+    return (await row($, e)) ?? next(e)
   })
 }
