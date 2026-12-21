@@ -58,7 +58,12 @@ const ago = (ms: number, now: number) => {
 
 const rowKey = (id: string) => `row:${id}`
 
+// The folder of this chat's own transcript: the folder the session started in, which
+// stays put when a command moves the session's cwd. Built from the cwd only when the
+// session keeps no transcript.
 const projectDir = async ($: EngineInterface) => {
+  const { transcriptPath } = await $.session.info()
+  if (transcriptPath) return transcriptPath.replace(/[\\/][^\\/]*$/, '')
   const home = (await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')) ?? ''
   return `${home}/.claude/projects/${(await $.session.cwd()).replace(/[^a-zA-Z0-9]/g, '-')}`
 }
