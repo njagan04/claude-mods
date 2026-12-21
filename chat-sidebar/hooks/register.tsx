@@ -5,6 +5,7 @@ import type { Chat } from '../types'
 
 const PANE = 'chat-sidebar'
 const MAX = 30
+const TAIL = 256 * 1024 // bytes read from the end of a chat file to find its title
 const RENAME_KEY = 'rename-input'
 // rows: ask for a tall pane above the prompt (the engine caps it at what the layout
 // spares; default is a third), so the box reaches down to the typing area.
@@ -83,16 +84,24 @@ const loadChats = async ($: EngineInterface): Promise<Chat[]> => {
     const custom = (await $.store.get(`rename:${id}`)) as string | undefined
     let title: string | undefined = custom
     if (!title) {
-      const text = await $.fs.read(`${dir}/${f.name}`).catch(() => '')
-      title =
-        lastField(text, 'customTitle') ?? lastField(text, 'aiTitle') ?? lastField(text, 'lastPrompt')
+      // Only the tail: titles are appended as the chat goes, and a whole read of a long
+      // chat is refused past 4 MiB. null = the read failed, which never means "empty".
+      const text = await $.fs
+        .read(`${dir}/${f.name}`, { offset: Math.max(0, f.size - TAIL), length: TAIL })
+        .catch(() => null)
+      if (text !== null) {
+        title =
+          lastField(text, 'customTitle') ?? lastField(text, 'aiTitle') ?? lastField(text, 'lastPrompt')
+        // Abandoned empty chat (opened, then left or switched away before any prompt):
+        // delete it, but only when the read covered the whole file and still found no title.
+        if (!title && f.size <= TAIL && id !== current) {
+          await removeFile($, `${dir}/${f.name}`).catch(() => undefined)
+          continue
+        }
+      }
     }
-    // No prompt ever sent (e.g. only /sidebar was run): an abandoned empty chat. Delete it,
-    // except the one you're in, which is listed below as "New chat".
-    if (!title) {
-      if (id !== current) await removeFile($, `${dir}/${f.name}`).catch(() => undefined)
-      continue
-    }
+    // Title unknown (read failed or none in the tail): still list it, by its short id.
+    title ??= id.slice(0, 8)
     list.push({ id, title: title.replace(/\s+/g, ' ').trim(), mtimeMs: f.mtimeMs })
   }
   // The current chat may have no prompt yet (or no file at all): list it at the top.
