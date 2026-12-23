@@ -8,6 +8,7 @@ declare module 'claude-code' {
       armedDelete: Shaped<string | null>
       renaming: Shaped<string | null>
       note: Shaped<string | null>
+      resting: Shaped<boolean>
     }
   }
 }

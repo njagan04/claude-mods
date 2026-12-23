@@ -8,12 +8,26 @@ Mods for [Claude Code](https://claude.com/claude-code).
 
 | Key | Action |
 |-----|--------|
+| Alt+S | go into the sidebar from the prompt, opening it if needed, and back out |
 | ↑ / ↓ | move |
 | Enter | open the chat |
 | r | rename |
 | d | delete (press d again to confirm) |
 | n | new chat (press n again to confirm) |
-| Esc | back out one step / close |
+| q | close the sidebar |
+| Esc | back out one step, then back to the prompt; again closes it |
+
+The sidebar stays open when you switch chats. While Claude is replying, a switch waits for the
+reply to end. A chat without a name gets Claude's own title as its name after the first reply,
+so the prompt bar shows it; naming a chat as it is reopened needs Node.js on the PATH.
+
+For Alt+S to work with text in the prompt, and to leave without a flicker, add these to `bindings`
+in `~/.claude/keybindings.json`:
+
+```json
+{ "context": "Chat", "bindings": { "alt+s": "abovePrompt:focus" } },
+{ "context": "Pane", "bindings": { "alt+s": "abovePrompt:leave" } }
+```
 
 It also shows a notification when your 5-hour usage passes 75%.
 
