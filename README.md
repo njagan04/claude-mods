@@ -45,8 +45,11 @@ Update later with `/plugin marketplace update claude-mods`.
 A row in place of the hint line under the prompt, after the permission mode label:
 
 ```
-⏵⏵ auto mode on    │    Opus 5.5    │    Ctx 18%    │    5h 14%  ↻ 2h 3m    │    7d 57%  ↻ 4d 9h    │    [||||......] 40% ~3m    │    2 agents running
+⏵⏵ auto mode on    │    Opus 5.6 (medium)    │    Ctx 18%    │    5h 14%  ↻ 2h 3m    │    7d 57%  ↻ 4d 9h    │    [||||......] 40% ~3m    │    2 active agents
 ```
+
+When Claude Code opens, usage shows `…` for a few seconds while a background `claude -p "/usage"` gets
+the current figures (no model request). After that it follows each reply.
 
 Context and usage turn green under 50%, yellow from 50%, red above 80%; the reset
 countdowns tick every few seconds; a window that already reset is hidden. The last part

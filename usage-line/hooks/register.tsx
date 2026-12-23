@@ -3,7 +3,7 @@ import type { EngineInterface, Register, RenderElement, SessionContextUsage, Ses
 
 import type { Seg } from '../types'
 
-// The status line, drawn by a mod: model │ Ctx % │ 5h % ↻ reset │ 7d % ↻ reset │ [tasks] %.
+// The status line, drawn by a mod: model (effort) │ Ctx % │ 5h % ↻ reset │ 7d % ↻ reset │ [tasks] %.
 // It takes over the hint line's row, after the engine's permission mode label. Figures come from the engine's own measurements: nothing to install.
 
 // Non-breaking spaces: the renderer collapses runs of normal spaces.
@@ -29,6 +29,23 @@ const modelName = (id: string) => {
   return m ? `${m[1]![0]!.toUpperCase()}${m[1]!.slice(1)} ${m[2]}.${m[3]}` : id
 }
 
+// The effort beside the model: what the last request of the main loop really used, or the
+// saved setting for this model before the first one and whenever that setting changes.
+let effort: string | undefined
+let savedEffort: string | undefined
+const readEffort = async ($: EngineInterface, model: string) => {
+  const id = model.replace(/\[.*\]$/, '')
+  const all = (await $.settings.read()) as {
+    effortLevel?: string
+    modelSettings?: Record<string, { effortLevel?: string } | undefined>
+  }
+  const level = all.modelSettings?.[id]?.effortLevel ?? all.effortLevel
+  const key = `${id}:${level}`
+  if (key === savedEffort) return
+  savedEffort = key
+  effort = level
+}
+
 // Green under 50%, yellow from 50%, red above 80%.
 const heat = (n: number) => (n > 80 ? RED : n >= 50 ? YELLOW : GREEN)
 
@@ -36,9 +53,54 @@ const heat = (n: number) => (n > 80 ? RED : n >= 50 ? YELLOW : GREEN)
 const dur = (s: number) =>
   s < 60 ? `${s}s` : s < 3600 ? `${Math.floor((s + 30) / 60)}m` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
 
+// The session's own figures come with a reply, so a new one has none, or the last session's.
+// At start, ask what /usage asks: a second Claude Code runs it, with no model request, in
+// about 2-3 s. True while that is under way.
+let asking = false
+
+// "Dec 24, 1:30am" or "1:30am", in this machine's time zone, to an ISO time.
+const resetTime = (text: string, now: number): string | undefined => {
+  const m = /(?:([A-Z][a-z]{2}) (\d+)(?:, | at ))?(\d+)(?::(\d+))?(am|pm)/.exec(text)
+  if (!m) return undefined
+  const d = new Date(now)
+  if (m[1]) d.setMonth('JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m[1]) / 3, Number(m[2]))
+  d.setHours((Number(m[3]) % 12) + (m[5] === 'pm' ? 12 : 0), Number(m[4] ?? 0), 0, 0)
+  if (d.getTime() < now) m[1] ? d.setFullYear(d.getFullYear() + 1) : d.setDate(d.getDate() + 1)
+  return d.toISOString()
+}
+
+// ponytail: reads /usage's English text, the only form it has; if the wording changes, the
+// figures wait for the first reply as before.
+const parseUsage = (text: string, now: number): SessionRateLimit[] =>
+  ([['five_hour', /^Current session: ([\d.]+)% used(.*)$/m], ['seven_day', /^Current week \(all models\): ([\d.]+)% used(.*)$/m]] as const)
+    .flatMap(([kind, re]) => {
+      const m = re.exec(text)
+      if (!m) return []
+      const resetsAt = resetTime(/resets (.*)/.exec(m[2]!)?.[1] ?? '', now)
+      return [{ kind, percentUsed: Number(m[1]), ...(resetsAt && { resetsAt }) }]
+    })
+
+const askUsage = async ($: EngineInterface) => {
+  asking = true
+  try {
+    await refresh($, false)
+    const claude = (await $.env.get('CLAUDE_CODE_EXECPATH')) ?? 'claude'
+    const { exitCode, stdout } = await $.process.run(
+      [claude, '-p', '/usage', '--safe-mode', '--no-session-persistence'],
+      { timeoutMs: 30000 },
+    )
+    const got = exitCode === 0 ? parseUsage(stdout, await $.clock.now()) : []
+    if (asking && got.length) limits = got // not asking: a reply brought newer ones meanwhile
+  } finally {
+    asking = false
+    await refresh($, false)
+  }
+}
+
 // "5h 12%  ↻ 3h 4m"; nothing when unknown, or when the window already reset (a stale
 // reading from before this session).
 const win = (label: string, kind: string, now: number): Seg[] => {
+  if (asking) return [{ text: `${label} …`, color: DIM }]
   const w = limits.find(l => l.kind === kind)
   if (!w) return []
   const n = Math.trunc(w.percentUsed)
@@ -94,20 +156,22 @@ const progress = (): Seg[] => {
   return [{ text: `[${'.'.repeat(p)}>${'.'.repeat(9 - p)}]`, color: GREEN }]
 }
 
-// "2 agents running": subagents and teammates still at work; dim "0 agents running" when none are.
+// "2 active agents": subagents and teammates still at work; dim "0 active agents" when none are.
 let agents = 0
 const agentsSeg = (): Seg[] => [
-  { text: `${agents} agent${agents === 1 ? '' : 's'} running`, color: agents ? CYAN : DIM },
+  { text: `${agents} active agent${agents === 1 ? '' : 's'}`, color: agents ? CYAN : DIM },
 ]
 
 const refresh = async ($: EngineInterface, readTasks = true) => {
   const now = await $.clock.now()
+  const model = await $.session.model().catch(() => '')
   if (readTasks) {
+    await readEffort($, model).catch(() => undefined)
     taskSegs = await tasks($)
     agents = (await $.agent.list().catch(() => [])).filter(a => a.status === 'running' || a.status === 'pending').length
   }
   const groups: Seg[][] = [
-    [{ text: modelName(await $.session.model().catch(() => '')) }],
+    [{ text: model && modelName(model) + (effort ? ` (${effort})` : '') }],
     context?.percent != null ? [{ text: `Ctx ${Math.trunc(context.percent)}%`, color: heat(context.percent) }] : [],
     win('5h', 'five_hour', now),
     win('7d', 'seven_day', now),
@@ -142,6 +206,7 @@ export const register: Register = on => {
     $.ui.status(undefined) // drop the pinned line an earlier version of this mod left
     const u = await $.session.usage().catch(() => undefined)
     if (u) { context = u.context; limits = u.rateLimits }
+    if (e.isInteractive) void askUsage($).catch(() => undefined)
     await refresh($)
     // Countdowns and the task bar move between measurements.
     $.clock.every(TICK, () => void refresh($).catch(() => undefined))
@@ -163,9 +228,21 @@ export const register: Register = on => {
     return next(e)
   })
 
+  on('turn.step', async function* ($, e, next) {
+    if (e.agentId === undefined) {
+      effort = e.effort === undefined ? undefined : String(e.effort)
+      void refresh($, false).catch(() => undefined)
+    }
+    return yield* next(e) // the reply streams through untouched
+  })
+
   on('session.measure', async ($, e, next) => {
     context = e.context
-    limits = e.rateLimits
+    // Unchanged ones may be older than what askUsage got.
+    if (e.changed.includes('rateLimits')) {
+      limits = e.rateLimits
+      asking = false
+    }
     await refresh($)
     return next(e)
   })
