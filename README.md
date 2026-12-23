@@ -42,11 +42,15 @@ Update later with `/plugin marketplace update claude-mods`.
 
 ## usage-line
 
-A row in place of the hint line under the prompt, after the permission mode label:
+A row of its own under the permission mode, whose hints (`shift+tab to cycle` and so on) it hides:
 
 ```
-⏵⏵ auto mode on    │    Opus 5.6 (medium)    │    Ctx 18%    │    5h 14%  ↻ 2h 3m    │    7d 57%  ↻ 4d 9h    │    [||||......] 40% ~3m    │    2 active agents
+⏵⏵ auto mode on
+Opus 5.6 (medium)    │    Ctx 18%    │    5h 14%  ↻ 2h 3m    │    7d 57%  ↻ 4d 9h    │    [||||......] 40% ~3m    │    2 active agents
 ```
+
+In a narrow pane the bars move closer, then the least important parts are left out, so the row
+never wraps.
 
 When Claude Code opens, usage shows `…` for a few seconds while a background `claude -p "/usage"` gets
 the current figures (no model request). After that it follows each reply.

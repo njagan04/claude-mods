@@ -4,17 +4,35 @@ import type { EngineInterface, Register, RenderElement, SessionContextUsage, Ses
 import type { Seg } from '../types'
 
 // The status line, drawn by a mod: model (effort) │ Ctx % │ 5h % ↻ reset │ 7d % ↻ reset │ [tasks] %.
-// It takes over the hint line's row, after the engine's permission mode label. Figures come from the engine's own measurements: nothing to install.
+// It sits on its own row right below the hint line ("auto mode on ..."). Figures come from the engine's own measurements: nothing to install.
 
 // Non-breaking spaces: the renderer collapses runs of normal spaces.
 const N = ' '
-const SEP: Seg = { text: `${N.repeat(4)}│${N.repeat(4)}` }
+// The bar between two parts, with n blanks on each side.
+const sep = (n: number): Seg => ({ text: `${N.repeat(n)}│${N.repeat(n)}` })
 // The Dimidium terminal scheme's ANSI colours, as the original bash status line showed them.
 const PLAIN = '#999999', GREEN = '#60B442', YELLOW = '#DB9C11', RED = '#CF494C', CYAN = '#1DB6BB', DIM = '#4C4C4C'
 const TICK = 2000
 const FRAME = 400 // the working arrow's step
 
-const line = atom({ plugin: 'usage-line', key: 'line' } as const, [] as Seg[], { shape: 'line-1' })
+// The parts of the row, each one or more pieces. A piece with a `drop` goes when the row is
+// too narrow for all of them, lowest number first.
+const line = atom({ plugin: 'usage-line', key: 'line' } as const, [] as Seg[][], { shape: 'line-2' })
+// The footer's width as the engine lays it out, narrower than the terminal beside a docked pane.
+const footer = atom({ plugin: 'usage-line', key: 'footer' } as const, 0 as number, { shape: 'footer-1' })
+
+// One row at most `width` wide: closer bars first, then fewer pieces.
+const fit = (groups: Seg[][], width: number): Seg[] => {
+  let row: Seg[] = []
+  for (const [pad, gone] of [[4, 0], [2, 0], [1, 0], [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7]] as const) {
+    row = groups
+      .map(g => g.filter(s => !s.drop || s.drop > gone))
+      .filter(g => g.length)
+      .flatMap((g, i) => (i ? [sep(pad), ...g] : g))
+    if (row.reduce((n, s) => n + s.text.length, 0) <= width) break
+  }
+  return row
+}
 
 let context: SessionContextUsage | undefined
 let limits: SessionRateLimit[] = []
@@ -118,14 +136,15 @@ const win = (label: string, kind: string, now: number): Seg[] => {
   const w = limits.find(l => l.kind === kind)
   if (!w) return []
   const n = Math.trunc(w.percentUsed)
-  const segs: Seg[] = [{ text: `${label} ${n}%`, color: heat(n) }]
+  const week = kind === 'seven_day'
+  const segs: Seg[] = [{ text: `${label} ${n}%`, color: heat(n), ...(week && { drop: 6 }) }]
   if (w.resetsAt) {
     const left = Math.floor((Date.parse(w.resetsAt) - now) / 1000)
     if (!(left > 0)) return []
     const t = left >= 86400
       ? `${Math.floor(left / 86400)}d ${Math.floor((left % 86400) / 3600)}h`
       : `${Math.floor(left / 3600)}h ${Math.floor((left % 3600) / 60)}m`
-    segs.push({ text: `${N}${N}↻ ${t}`, color: CYAN })
+    segs.push({ text: `${N}${N}↻ ${t}`, color: CYAN, drop: week ? 2 : 5 })
   }
   return segs
 }
@@ -154,26 +173,26 @@ const tasks = async ($: EngineInterface): Promise<Seg[] | undefined> => {
   if (!total) return undefined
   const f = Math.floor((done * 10) / total)
   const segs: Seg[] = [
-    { text: `[${'|'.repeat(f)}${'.'.repeat(10 - f)}]`, color: GREEN },
-    { text: ` ${Math.floor((done * 100) / total)}%` },
+    { text: `[${'|'.repeat(f)}${'.'.repeat(10 - f)}]`, color: GREEN, drop: 7 },
+    { text: ` ${Math.floor((done * 100) / total)}%`, drop: 7 },
   ]
   // Last, so its changing width shifts nothing else.
-  if (est > 0) segs.push({ text: ` ~${dur(est)}`, color: CYAN })
+  if (est > 0) segs.push({ text: ` ~${dur(est)}`, color: CYAN, drop: 3 })
   return segs
 }
 
 // Without a task list: "[...>......]" sweeping while a turn runs, dim and empty when idle.
 const progress = (): Seg[] => {
   if (taskSegs) return taskSegs
-  if (turnStart === undefined) return [{ text: '[..........] no tasks', color: DIM }]
+  if (turnStart === undefined) return [{ text: '[..........]', color: DIM, drop: 7 }, { text: ' no tasks', color: DIM, drop: 1 }]
   const p = frame % 10
-  return [{ text: `[${'.'.repeat(p)}>${'.'.repeat(9 - p)}]`, color: GREEN }]
+  return [{ text: `[${'.'.repeat(p)}>${'.'.repeat(9 - p)}]`, color: GREEN, drop: 7 }]
 }
 
 // "2 active agents": subagents and teammates still at work; dim "0 active agents" when none are.
 let agents = 0
 const agentsSeg = (): Seg[] => [
-  { text: `${agents} active agent${agents === 1 ? '' : 's'}`, color: agents ? CYAN : DIM },
+  { text: `${agents} active agent${agents === 1 ? '' : 's'}`, color: agents ? CYAN : DIM, drop: agents ? 4 : 1 },
 ]
 
 const refresh = async ($: EngineInterface, readTasks = true) => {
@@ -192,26 +211,18 @@ const refresh = async ($: EngineInterface, readTasks = true) => {
     progress(),
     agentsSeg(),
   ].filter(g => g.length && g.some(s => s.text))
-  const next = groups.flatMap((g, i) => (i ? [SEP, ...g] : g))
   // Redraw only when something changed.
-  if (JSON.stringify(next) !== JSON.stringify(await read($, line))) await update($, line, () => next)
+  if (JSON.stringify(groups) !== JSON.stringify(await read($, line))) await update($, line, () => groups)
 }
 
-// Whether the hint line shows a permission mode label (it's absent in default mode).
-let mode = false
-
-async function row($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0]): Promise<RenderElement | undefined> {
-  const { Box, Text } = $.ui.resolve(e)
-  const segs = await read($, line)
-  if (!segs.length) return undefined
-  return (
-    <Box flexDirection="row">
-      {mode ? <Text color={PLAIN as `#${string}`}>{SEP.text}</Text> : null}
-      {segs.map((s, i) => (
-        <Text key={String(i)} color={(s.color ?? PLAIN) as `#${string}`}>{s.text}</Text>
-      ))}
-    </Box>
-  )
+// How wide the engine draws each permission mode's label. One not listed keeps its hints.
+const LABEL: Record<string, number> = {
+  default: '⏸ manual mode on'.length,
+  plan: '⏸ plan mode on'.length,
+  acceptEdits: '⏵⏵ accept edits on'.length,
+  auto: '⏵⏵ auto mode on'.length,
+  dontAsk: '⏵⏵ don\'t ask on'.length,
+  bypassPermissions: '⏵⏵ bypass permissions on'.length,
 }
 
 export const register: Register = on => {
@@ -261,11 +272,38 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // sb replaces the hint line's text. The engine still draws its permission mode label
-  // ("⏵⏵ auto mode on") at the row's start, which no mod can move, so sb follows it after a
-  // separator. Dialogs hide the row, and sb with it.
+  // Learns the footer's width; draws nothing of its own.
+  on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
+    const columns = e.props.columns
+    if (columns !== (await read($, footer))) {
+      $.clock.after(0, () => void update($, footer, () => columns).catch(() => undefined))
+    }
+    return next(e)
+  })
+
+  // The permission mode ("⏵⏵ auto mode on") without its hints, and the usage on a row below.
+  // The engine draws the mode and " ·" itself, left of whatever stands in for the hints, so
+  // the usage moves back left under it. Dialogs hide both.
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
-    mode = /\b(mode|edits|permissions) on\b/i.test(e.props.hint)
-    return (await row($, e)) ?? next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    const groups = await read($, line)
+    if (!groups.length) return next(e)
+    const mode = LABEL[(await $.state.get({ plugin: 'engine', key: 'mode' })).value ?? '']
+    // 4: the footer's own margins
+    const width = Math.min(e.viewport?.columns ?? 200, (await read($, footer)) || 200) - 4
+    const usage = (
+      <Text wrap="truncate-end">
+        {fit(groups, width).map((s, i) => (
+          <Text key={String(i)} color={(s.color ?? PLAIN) as `#${string}`}>{s.text}</Text>
+        ))}
+      </Text>
+    )
+    if (!mode) return <Box flexDirection="column">{await next(e)}{usage}</Box>
+    return (
+      <Box flexDirection="column">
+        <Box marginLeft={-2}><Text>{N + N}</Text></Box>
+        <Box marginLeft={-(mode + 3)} width={width}>{usage}</Box>
+      </Box>
+    )
   })
 }

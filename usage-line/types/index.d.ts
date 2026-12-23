@@ -1,10 +1,12 @@
-// One coloured piece of the line; color undefined = the line's plain grey.
-export type Seg = { text: string; color?: string }
+// One coloured piece of the line; color undefined = the line's plain grey; drop = how soon
+// it goes in a narrow pane (1 first, absent never).
+export type Seg = { text: string; color?: string; drop?: number }
 
 declare module 'claude-code' {
   interface PluginState {
     'usage-line': {
-      line: Shaped<Seg[]>
+      line: Shaped<Seg[][]>
+      footer: Shaped<number>
     }
   }
 }
