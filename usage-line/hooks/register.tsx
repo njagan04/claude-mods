@@ -80,14 +80,28 @@ const parseUsage = (text: string, now: number): SessionRateLimit[] =>
       return [{ kind, percentUsed: Number(m[1]), ...(resetsAt && { resetsAt }) }]
     })
 
+// Claude Code by its full path, from PATH's absolute folders only: Windows looks for a bare
+// "claude" in the current folder first, where a project could have planted one.
+const findClaude = async ($: EngineInterface): Promise<string | undefined> => {
+  const windows = (await $.env.get('OS')) === 'Windows_NT'
+  for (const dir of ((await $.env.get('PATH')) ?? '').split(windows ? ';' : ':')) {
+    if (!(windows ? /^[A-Za-z]:[\\/]/ : /^\//).test(dir)) continue
+    const file = `${dir.replace(/[\\/]+$/, '')}/claude${windows ? '.exe' : ''}`
+    if (await $.fs.exists(file).catch(() => false)) return file
+  }
+  return undefined
+}
+
 const askUsage = async ($: EngineInterface) => {
+  const claude = await findClaude($)
+  const home = (await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME'))
+  if (!claude || !home) return // wait for the first reply
   asking = true
   try {
     await refresh($, false)
-    const claude = (await $.env.get('CLAUDE_CODE_EXECPATH')) ?? 'claude'
     const { exitCode, stdout } = await $.process.run(
       [claude, '-p', '/usage', '--safe-mode', '--no-session-persistence'],
-      { timeoutMs: 30000 },
+      { cwd: home, timeoutMs: 30000 },
     )
     const got = exitCode === 0 ? parseUsage(stdout, await $.clock.now()) : []
     if (asking && got.length) limits = got // not asking: a reply brought newer ones meanwhile
