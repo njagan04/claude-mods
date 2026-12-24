@@ -46,19 +46,22 @@ A row of its own under the permission mode, whose hints (`shift+tab to cycle` an
 
 ```
 ⏵⏵ auto mode on
-Opus 5.6 (medium)    │    Ctx 18%    │    5h 14%  ↻ 2h 3m    │    7d 57%  ↻ 4d 9h    │    [||||......] 40% ~3m    │    2 active agents
+Opus 5.6 (medium)    │    Ctx 18%    │    5h 14%  ↻ 2h 3m    │    7d 57%  ↻ 4d 9h    │    [--->      ] 40% ~3m            2 active agents
 ```
 
-In a narrow pane the bars move closer, then the least important parts are left out, so the row
-never wraps.
+In a narrow pane the bars move closer, then the row splits in two between parts; only a very
+narrow one leaves the least important parts out.
+
+Until a chat's first reply, `Ctx` is Claude Code's own estimate, dimmed. Any figure not
+known yet is a dimmed `-`, never left out.
 
 When Claude Code opens, usage shows `…` for a few seconds while a background `claude -p "/usage"` gets
 the current figures (no model request). After that it follows each reply.
 
 Context and usage turn green under 50%, yellow from 50%, red above 80%; the reset
-countdowns tick every few seconds; a window that already reset is hidden. The last part
-is the session's task list progress (a sweeping `[...>......]` while Claude works with no
-task list), then how many subagents are running. No bash, jq or settings needed.
+countdowns tick every few seconds; when a window resets, its new figures are fetched. The last part
+is the session's task list progress (a moving `[--->------]` while Claude works with no
+task list), then how many subagents are running, at the right edge. No bash, jq or settings needed.
 
 ```
 /plugin install usage-line@claude-mods
