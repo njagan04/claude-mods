@@ -359,7 +359,8 @@ export const register: Register = on => {
         ))}
       </Box>
     )
-    if (!mode) return <Box flexDirection="column">{await next(e)}{usage}</Box>
+    // Shell mode ("!") draws no label to line up with.
+    if (!mode || e.props.isShellMode) return <Box flexDirection="column">{await next(e)}{usage}</Box>
     return (
       <Box flexDirection="column">
         <Box marginLeft={-2}><Text>{N + N}</Text></Box>
