@@ -271,7 +271,13 @@ const deleteFocused = async ($: EngineInterface) => {
   await update($, chats, () => rest)
   const next = rest[Math.min(list.indexOf(chat), rest.length - 1)]
   await update($, focused, () => next?.id ?? null)
-  if (next) await $.ui.focus({ requestId: PANE, key: rowKey(next.id) }).catch(() => undefined)
+  // Once the shorter list is drawn: the engine keeps the pointer by position, so moved now it
+  // would land one row below the chat.
+  if (next) {
+    $.clock.after(80, () => {
+      void $.ui.focus({ requestId: PANE, key: rowKey(next.id) }).catch(() => undefined)
+    })
+  }
 }
 
 // Reload the list and select the chat the session is in, wherever it sits.
