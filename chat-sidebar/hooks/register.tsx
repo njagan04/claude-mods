@@ -77,6 +77,12 @@ const lastMessageMs = (text: string): number | undefined => {
   return undefined
 }
 
+// Whether anyone wrote in the chat: slash commands like /sidebar or /model alone don't count.
+const hasMessage = (text: string) =>
+  text.split('\n').some(l =>
+    /"type":"assistant"/.test(l) ||
+    (/"type":"user"/.test(l) && !/"isMeta":true|<command-name>|<local-command-/.test(l)))
+
 const ago = (ms: number, now: number) => {
   const m = Math.round((now - ms) / 60000)
   if (m < 1) return 'now'
@@ -175,16 +181,17 @@ const loadChats = async ($: EngineInterface): Promise<Chat[]> => {
     if (text !== null) {
       title ??= titleIn(text)
       mtimeMs = lastMessageMs(text) ?? mtimeMs
-      // Abandoned empty chat (opened, then left or switched away before any prompt):
-      // delete it, but only when the read covered the whole file and found no title and no
-      // message, and it is a day old and open nowhere: another pane may have just begun it.
-      if (
-        !title && f.size <= TAIL && id !== current &&
-        !/"type":"(user|assistant)"/.test(text) &&
-        (await $.clock.now()) - f.mtimeMs > DAY &&
-        !(await openElsewhere($, id))
-      ) {
-        await removeFile($, `${dir}/${f.name}`).catch(() => undefined)
+      // Empty chat (opened, then left or switched away before any prompt), known only when the
+      // read covered the whole file: never listed. Deleted once it is a day old and open
+      // nowhere, as another pane may have just begun it.
+      if (!title && f.size <= TAIL && id !== current && !hasMessage(text)) {
+        if (
+          !/"type":"(user|assistant)"/.test(text) &&
+          (await $.clock.now()) - f.mtimeMs > DAY &&
+          !(await openElsewhere($, id))
+        ) {
+          await removeFile($, `${dir}/${f.name}`).catch(() => undefined)
+        }
         continue
       }
     }
