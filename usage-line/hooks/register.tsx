@@ -68,6 +68,7 @@ let limits: SessionRateLimit[] = []
 // A chat just opened has no measured context until its first reply: use the engine's local
 // estimate till then, dimmed (`summary` sends no request).
 let estimated = false
+let reading: string | undefined // the chat and the engine's figure `context` came from
 const setContext = async ($: EngineInterface, measured: SessionContextUsage) => {
   context = measured
   estimated = false
@@ -244,6 +245,13 @@ const refresh = async ($: EngineInterface, readTasks = true) => {
   const now = await $.clock.now()
   const model = await $.session.model().catch(() => '')
   if (readTasks) {
+    // Another chat was opened, or this one compacted, which mods aren't told of: read anew.
+    const usage = await $.session.usage().catch(() => undefined)
+    const key = `${await $.session.id()}:${usage?.context.percent}`
+    if (usage && key !== reading) {
+      reading = key
+      void setContext($, usage.context).catch(() => undefined)
+    }
     await readEffort($, model).catch(() => undefined)
     taskSegs = await tasks($)
     agents = (await $.agent.list().catch(() => [])).filter(a => a.status === 'running' || a.status === 'pending').length
@@ -284,10 +292,7 @@ export const register: Register = on => {
     const result = await next(e)
     $.ui.status(undefined) // drop the pinned line an earlier version of this mod left
     const u = await $.session.usage().catch(() => undefined)
-    if (u) {
-      limits = u.rateLimits
-      void setContext($, u.context).catch(() => undefined)
-    }
+    if (u) limits = u.rateLimits
     if (e.isInteractive) void askUsage($).catch(() => undefined)
     await refresh($)
     // Countdowns and the task bar move between measurements.
